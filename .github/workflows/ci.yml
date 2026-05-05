@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ["main", "codex/**"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BOT_TOKEN: "123456:TEST_TOKEN_FOR_CI"
+  DATABASE_URL: "postgresql+asyncpg://bunker:bunker@postgres:5432/bunker"
+  WEB_SESSION_SECRET: "ci-web-session-secret"
+
+jobs:
+  build:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build services
+        run: docker compose build
+
+  lint:
+    name: Lint And Format
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build services
+        run: docker compose build
+      - name: Ruff
+        run: docker compose run --rm bot ruff check .
+      - name: Black
+        run: docker compose run --rm bot black --check .
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build services
+        run: docker compose build
+      - name: Mypy
+        run: docker compose run --rm bot mypy
+
+  unit:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    needs: [build, lint]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build services
+        run: docker compose build
+      - name: Run unit tests
+        run: docker compose run --rm bot pytest -q tests/unit
+
+  integration:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    needs: [build]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build services
+        run: docker compose build
+      - name: Start PostgreSQL
+        run: docker compose up -d postgres
+      - name: Run integration tests
+        run: docker compose run --rm bot pytest -q tests/integration
+      - name: Teardown
+        if: always()
+        run: docker compose down -v
+
+  web-smoke:
+    name: Web Smoke
+    runs-on: ubuntu-latest
+    needs: [build]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build services
+        run: docker compose build
+      - name: Start web stack
+        run: docker compose up -d postgres web
+      - name: Wait for web
+        run: |
+          for i in {1..30}; do
+            if curl -fsS http://localhost:8000/ >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs --no-color web
+          exit 1
+      - name: Check web homepage
+        run: curl -fsS http://localhost:8000/ | grep -q "Бункер Онлайн"
+      - name: Teardown
+        if: always()
+        run: docker compose down -v
