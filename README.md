@@ -1,156 +1,174 @@
-# Telegram-бот для игры «Бункер» (MVP)
+# Бункер Онлайн
 
-Проект: Telegram-бот, который ведёт партии игры «Бункер» в **базовом режиме**:
-- лобби по коду (создать / присоединиться)
-- раздача скрытых карточек игрокам
-- 5 раундов: открытие карты Бункера → круг раскрытия карт персонажей → голосования по таблице (4–16 игроков)
-- тайное голосование через бота
-- сохранение истории партий в PostgreSQL (таблица `game_events`)
+Проект содержит два отдельных режима игры «Бункер»:
 
-> ⚠️ Тексты карточек в этом проекте **самописные**.
+- **Telegram-бот** на Aiogram: лобби, готовность, раунды, карты, голосования и история партии через Telegram.
+- **Web-версия** на FastAPI: отдельные браузерные лобби, отдельные игроки, карточный интерфейс в браузере.
 
----
+Telegram и Web не являются кроссплатформенными режимами. Игроки из Telegram не попадают в web-лобби, web-игроки не используют `tg_user_id`, а состояния партий хранятся в разных таблицах.
 
-## Быстрый старт
+> Тексты карточек в проекте самописные. Официальные дизайн, логотипы и тексты игры не копируются.
 
-### 1) Создайте бота в Telegram
-Через @BotFather получите токен и запишите его в `.env`.
+## Быстрый Старт
 
-### 2) Подготовьте env
+Создайте `.env`:
+
 ```bash
 cp .env.example .env
-# откройте .env и вставьте BOT_TOKEN
 ```
 
-### 3) Запуск
+Для Telegram-бота укажите `BOT_TOKEN`, полученный через @BotFather.
+
+Запуск всех сервисов:
+
 ```bash
 docker compose up --build
 ```
 
-Бот начнёт polling (long polling).
+После запуска доступны:
 
----
+- Telegram-бот: сервис `bot`, команда `python -m app`
+- Web-версия: [http://localhost:8000](http://localhost:8000)
+- PostgreSQL: сервис `postgres`
 
-## Как играть (MVP-логика)
+## Запуск Telegram-Бота
 
-1. `/start`
-2. Кнопки:
-   - **Создать лобби**
-   - **Присоединиться** (ввести 6-значный код)
-3. В лобби все игроки нажимают **Готов**.
-4. Владелец нажимает **Старт игры**.
-5. Бот раздаёт карты в личку каждому игроку и ведёт раунды:
-   - активный игрок открывает карту Бункера (кнопка)
-   - затем игроки по очереди раскрывают по 1 карте (в 1 раунде — только Профессия)
-   - если в раунде есть голосование — бот разошлёт бюллетени в личку, и когда все проголосуют — исключит игрока
+Telegram-бот запускается отдельным compose-сервисом:
+
+```bash
+docker compose up --build bot postgres
+```
+
+Основной сценарий:
+
+1. Откройте бота в Telegram и нажмите `/start`.
+2. Создайте лобби или присоединитесь по 6-значному коду.
+3. Все игроки отмечают готовность.
+4. Владелец запускает игру.
+5. Бот ведёт 5 раундов, раскрытие карт и голосования.
 
 Полезные команды:
-- `/cards` — показать ваши карты и что раскрыто
+
+- `/cards` — показать свои карты
 - `/history` — последние события активной партии
 
----
+## Запуск Web-Версии
 
-## Стек
+Web-приложение запускается отдельным compose-сервисом:
+
+```bash
+docker compose up --build web postgres
+```
+
+Откройте [http://localhost:8000](http://localhost:8000).
+
+В браузере можно:
+
+- создать web-лобби;
+- присоединиться по коду;
+- отметить готовность;
+- начать игру владельцем лобби;
+- смотреть свои карты;
+- открывать карты бункера;
+- раскрывать карты персонажа;
+- голосовать за изгнание;
+- смотреть историю событий партии.
+
+Сложной авторизации нет: web-игрок определяется signed-cookie `web_player_id`.
+
+## Архитектура
+
+Основной стек:
 
 - Python 3.11
 - Aiogram 3.x
+- FastAPI
+- Jinja2
 - PostgreSQL 16
-- SQLAlchemy (async) + asyncpg
-- pytest + pytest-asyncio
+- SQLAlchemy async + asyncpg
 - Docker Compose
+- pytest + pytest-asyncio
 
----
+Контейнеры:
 
-## Тесты
+- `postgres` — общая PostgreSQL база данных.
+- `bot` — Telegram-бот и Telegram handlers.
+- `web` — FastAPI/Jinja2 браузерная версия.
 
-### Unit-тесты
-```bash
-docker compose run --rm bot pytest -q tests/unit
-```
+Telegram-режим использует существующие таблицы:
 
-### Интеграционные тесты (с Postgres)
-```bash
-docker compose run --rm bot pytest -q tests/integration
-```
-## CI / GitHub Actions
+- `users`
+- `lobbies`, `lobby_members`
+- `games`, `game_players`
+- `player_cards`, `bunker_cards`
+- `votes`
+- `game_events`
 
-В проекте настроен автоматический запуск тестов с использованием GitHub Actions.
+Web-режим использует отдельные таблицы:
 
-Все unit- и integration-тесты выполняются в CI при:
-- push в репозиторий
-- pull request
+- `web_players`
+- `web_lobbies`, `web_lobby_members`
+- `web_games`, `web_game_players`
+- `web_player_cards`, `web_bunker_cards`
+- `web_votes`
+- `web_game_events`
 
-Конфигурационные файлы CI находятся в каталоге:
+Общими остаются безопасные части доменной логики: генерация карточек (`app/services/cards.py`) и таблица голосований (`app/services/vote_rules.py`).
 
-.github/workflows/
+## Структура Проекта
 
-В рамках CI:
-- поднимается необходимое окружение (Docker, PostgreSQL);
-- выполняются unit-тесты;
-- выполняются интеграционные тесты с использованием PostgreSQL;
-- проверяется корректность сборки проекта.
-
-Таким образом, все тесты в проекте запускаются автоматически при каждом изменении кода, что обеспечивает стабильность и корректность работы системы.
-
-
----
-
-## Архитектура 
-
-### Context
-Игроки взаимодействуют с ботом через Telegram. Бот хранит состояние и историю партий в PostgreSQL.
-
-### Container
-- `bot` — aiogram-приложение, игровая логика, обработчики, работа с БД
-- `postgres` — база данных (партии, лобби, голоса, события)
-
----
-
-## DB-структура (кратко)
-
-Основные таблицы:
-- `users` — Telegram пользователи
-- `lobbies`, `lobby_members` — лобби и участники
-- `games`, `game_players` — партии и игроки в партиях
-- `player_cards` — карты персонажей
-- `bunker_cards` — карты бункера
-- `votes` — голоса
-- `game_events` — история действий (event log)
-
----
-
-## Масштабирование x10 (идея)
-
-При росте нагрузки:
-- поднимать несколько реплик `bot` (stateless), состояние в Postgres
-- защищать критические операции (голосование/изгнание) транзакциями (`SELECT ... FOR UPDATE`)
-- при необходимости: read-replica для отчётов/истории + партиционирование `game_events`
-
----
-
-## Структура проекта
-
-```
+```text
 app/
-  bot.py               # запуск бота
-  config.py            # env-конфиг
-  keyboards.py         # inline клавиатуры
-  states.py            # FSM состояния
+  bot.py
   db/
-    base.py            # engine/session + init_db()
-    models.py          # SQLAlchemy модели
-  services/
-    lobby_service.py   # логика лобби
-    game_service.py    # игровая логика (state machine)
-    vote_rules.py      # таблица голосований
-    cards.py           # генерация колод
+    base.py
+    models.py
   handlers/
-    common.py          # /start + меню
-    lobby.py           # лобби
-    game.py            # игра (раунды/голоса)
+    common.py
+    lobby.py
+    game.py
+  services/
+    cards.py
+    lobby_service.py
+    game_service.py
+    web_game_service.py
+    vote_rules.py
+  web/
+    main.py
+    routes.py
+    schemas.py
+    templates/
+    static/
 tests/
   unit/
   integration/
 ```
 
----
+## Тесты
+
+Unit-тесты:
+
+```bash
+docker compose run --rm bot pytest -q tests/unit
+```
+
+Интеграционные тесты с PostgreSQL:
+
+```bash
+docker compose up -d postgres
+docker compose run --rm bot pytest -q tests/integration
+```
+
+Все тесты:
+
+```bash
+docker compose run --rm bot pytest -q
+```
+
+Локальная проверка форматирования и типов:
+
+```bash
+docker compose run --rm bot ruff check .
+docker compose run --rm bot black --check .
+docker compose run --rm bot mypy
+```

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}Лобби {{ view.code }} · Бункер Онлайн{% endblock %}
+{% block body_attrs %}data-lobby-ws-url="/web/lobby/{{ view.code }}/ws" data-lobby-refresh="true"{% endblock %}
+
+{% block content %}
+  <section class="lobby-head">
+    <div>
+      <p class="eyebrow">Код лобби</p>
+      <h1>{{ view.code }}</h1>
+    </div>
+    <div class="status-strip">
+      <span>{{ lobby_status_label(view.status) }}</span>
+      <span>{{ view.members|length }}/{{ max_players }} игроков</span>
+      <span>Минимум {{ min_players }}</span>
+    </div>
+  </section>
+
+  <section class="lobby-grid">
+    <div class="panel">
+      <div class="panel-title">
+        <h2>Игроки</h2>
+        <a class="btn btn-small" href="/web/lobby/{{ view.code }}">Обновить</a>
+      </div>
+
+      <ul class="player-list">
+        {% for member in view.members %}
+          <li class="{% if member.player_id == current_player_id %}is-current{% endif %}">
+            <span class="seat-dot">{{ loop.index }}</span>
+            <span class="player-name">
+              {{ member.display_name }}
+              {% if member.player_id == view.owner_player_id %}
+                <span class="tag">владелец</span>
+              {% endif %}
+            </span>
+            <span class="ready-state {% if member.is_ready %}ready{% endif %}">
+              {% if member.is_ready %}готов{% else %}ожидает{% endif %}
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <aside class="panel control-panel">
+      {% if view.active_game_id %}
+        <h2>Партия уже началась</h2>
+        <a class="btn btn-primary" href="/web/game/{{ view.active_game_id }}">Открыть игру</a>
+      {% elif current_member %}
+        <h2>Готовность</h2>
+        <form method="post" action="/web/lobby/{{ view.code }}/ready">
+          <button class="btn btn-primary" type="submit">
+            {% if current_member.is_ready %}Я не готов{% else %}Я готов{% endif %}
+          </button>
+        </form>
+
+        {% if is_owner %}
+          <form method="post" action="/web/lobby/{{ view.code }}/start">
+            <button class="btn btn-ghost" type="submit" {% if not can_start %}disabled{% endif %}>
+              Начать игру
+            </button>
+          </form>
+          {% if not can_start %}
+            <p class="muted">Старт доступен, когда в лобби 4–16 игроков и все готовы.</p>
+          {% endif %}
+        {% endif %}
+      {% else %}
+        <h2>Вы не в этом лобби</h2>
+        <a class="btn btn-primary" href="/web/lobby/join">Присоединиться по коду</a>
+      {% endif %}
+    </aside>
+  </section>
+{% endblock %}
