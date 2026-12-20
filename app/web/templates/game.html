@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+
+{% block title %}Партия #{{ game.id }} · Бункер Онлайн{% endblock %}
+{% block body_attrs %}data-game-ws-url="/web/game/{{ game.id }}/ws" data-poll-url="/web/game/{{ game.id }}/state" data-state-key="{{ game.id }}:{{ game.round_no }}:{{ game.phase.value }}:{{ game.status.value }}:{{ latest_event_id }}"{% endblock %}
+
+{% block content %}
+  {% if current_player %}
+    {% set show_exile_status = latest_exile_event and game.status.value != "finished" %}
+    {% set show_finish_status = game.status.value == "finished" %}
+    {% if show_exile_status or show_finish_status %}
+      {% set modal_kind = "victory" if show_finish_status and current_player.status.value == "alive" else ("exiled" if current_player.status.value == "exiled" else "alive") %}
+      {% set modal_event_id = latest_event_id if show_finish_status else latest_exile_event.id %}
+      <section
+        class="status-modal status-modal-{{ modal_kind }}"
+        data-status-modal
+        data-status-modal-key="game:{{ game.id }}:{{ modal_kind }}:{{ modal_event_id }}:{{ current_player.status.value }}"
+        role="dialog"
+        aria-modal="true"
+      >
+        <div class="status-modal-card">
+          {% if show_finish_status and current_player.status.value == "alive" %}
+            <p class="status-kicker">Финал</p>
+            <h2>ПОБЕДА</h2>
+            <p>Вы прошли в бункер. Партия завершена, можно посмотреть все раскрытые карты и историю.</p>
+          {% elif current_player.status.value == "exiled" %}
+            <p class="status-kicker">Ваш статус</p>
+            <h2>ИЗГНАН</h2>
+            <p>Вы покинули основной состав, но можете следить за игрой и голосовать, когда правила дают право голоса изгнанному игроку.</p>
+          {% else %}
+            <p class="status-kicker">Ваш статус</p>
+            <h2>ЖИВ</h2>
+            <p>Вы остаетесь в игре. Следите за ходом раунда и готовьтесь защищать своё место в бункере.</p>
+          {% endif %}
+          <button class="btn btn-primary" type="button" data-status-modal-close>Продолжить игру</button>
+        </div>
+      </section>
+    {% endif %}
+  {% endif %}
+
+  <section class="game-head">
+    <div>
+      <p class="eyebrow">
+        {% if lobby %}Лобби {{ lobby.code }}{% else %}Web-партия{% endif %}
+      </p>
+      <h1>Раунд {{ game.round_no }}</h1>
+      {% if current_player %}
+        <div class="self-status {{ current_player.status.value }}">
+          Ваш статус: <strong>{{ player_status_label(current_player.status) }}</strong>
+        </div>
+      {% endif %}
+    </div>
+    <div class="status-strip">
+      <span>{{ phase_label(game.phase) }}</span>
+      <span>{{ game_status_label(game.status) }}</span>
+      <span>Мест в бункере: {{ game.seats_in_bunker }}</span>
+    </div>
+  </section>
+
+  <section class="game-layout">
+    <div class="main-column">
+      <section class="panel action-panel">
+        <div class="panel-title">
+          <h2>Текущий ход</h2>
+          <a class="btn btn-small" href="/web/game/{{ game.id }}">Обновить</a>
+        </div>
+
+        {% if game.status.value == "finished" %}
+          <p>Партия завершена. Все карты раскрыты для финального обсуждения.</p>
+        {% elif not current_player %}
+          <p>Вы смотрите партию без места игрока в этом браузере.</p>
+        {% elif game.phase.value == "bunker_choice" %}
+          {% set active = player_by_seat.get(game.active_seat) %}
+          <p>Карту бункера открывает игрок #{{ game.active_seat }}{% if active %} — {{ active.display_name }}{% endif %}.</p>
+          {% if current_seat == game.active_seat and current_player.status.value == "alive" %}
+            <div class="button-grid">
+              {% for card in bunker_cards if not card.is_opened %}
+                <form method="post" action="/web/game/{{ game.id }}/open-bunker">
+                  <input type="hidden" name="slot_no" value="{{ card.slot_no }}">
+                  <button class="btn btn-primary" type="submit">Открыть слот #{{ card.slot_no }}</button>
+                </form>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% elif game.phase.value == "reveal_turn" %}
+          {% set active = player_by_seat.get(game.turn_seat) %}
+          <p>Карту раскрывает игрок #{{ game.turn_seat }}{% if active %} — {{ active.display_name }}{% endif %}.</p>
+          {% if current_seat == game.turn_seat and current_player.status.value == "alive" %}
+            <div class="button-grid">
+              {% for card in own_cards %}
+                {% if game.round_no == 1 and card.category == "profession" and not card.is_revealed %}
+                  <form method="post" action="/web/game/{{ game.id }}/reveal">
+                    <input type="hidden" name="category" value="{{ card.category }}">
+                    <button class="btn btn-primary" type="submit">Раскрыть профессию</button>
+                  </form>
+                {% elif game.round_no > 1 and not card.is_revealed %}
+                  <form method="post" action="/web/game/{{ game.id }}/reveal">
+                    <input type="hidden" name="category" value="{{ card.category }}">
+                    <button class="btn btn-primary" type="submit">Раскрыть: {{ card.title }}</button>
+                  </form>
+                {% endif %}
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% elif game.phase.value == "voting" and votes_info %}
+          <p>Голосование {{ game.vote_no }}, попытка {{ game.vote_attempt }}.</p>
+          {% if current_seat in votes_info.voter_seats and not has_voted %}
+            <div class="button-grid">
+              {% for seat in votes_info.candidate_seats %}
+                {% set candidate = player_by_seat.get(seat) %}
+                <form method="post" action="/web/game/{{ game.id }}/vote">
+                  <input type="hidden" name="target_seat" value="{{ seat }}">
+                  <button class="btn btn-primary" type="submit">
+                    #{{ seat }}{% if candidate %} {{ candidate.display_name }}{% endif %}
+                  </button>
+                </form>
+              {% endfor %}
+            </div>
+          {% elif has_voted %}
+            <p>Ваш голос принят. Ожидаем остальных игроков.</p>
+          {% else %}
+            <p>В этом голосовании вы не участвуете.</p>
+          {% endif %}
+        {% endif %}
+
+        {% if is_owner and game.status.value != "finished" %}
+          <details class="danger-zone">
+            <summary>Завершение партии</summary>
+            <form method="post" action="/web/game/{{ game.id }}/finish" class="finish-form">
+              <label>
+                Для завершения введите ЗАВЕРШИТЬ
+                <input name="confirm_text" autocomplete="off" required>
+              </label>
+              <button class="btn btn-danger" type="submit">Завершить партию</button>
+            </form>
+          </details>
+        {% endif %}
+      </section>
+
+      <section class="cards-section">
+        <div class="panel-title">
+          <h2>Карты бункера</h2>
+        </div>
+        <div class="cards-grid">
+          {% for card in bunker_cards %}
+            {% set cat = category_view("bunker") %}
+            <article class="game-card {{ cat.css_class }} {% if not card.is_opened %}is-hidden{% endif %}">
+              <div class="card-band">{{ cat.icon }} {{ cat.title }}</div>
+              <h3>Слот #{{ card.slot_no }}</h3>
+              {% if card.is_opened %}
+                <p>{{ card.title }} — {{ card.body }}</p>
+              {% else %}
+                <p>Закрытая карта</p>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="cards-section">
+        <div class="panel-title">
+          <h2>Ваши карты</h2>
+        </div>
+        {% if own_cards %}
+          <div class="cards-grid">
+            {% for card in own_cards %}
+              {% set cat = category_view(card.category, card.title) %}
+              <article class="game-card {{ cat.css_class }}">
+                <div class="card-band">{{ cat.icon }} {{ card.title }}</div>
+                <h3>{{ card.body }}</h3>
+                <p>{% if card.is_revealed %}Раскрыта{% else %}Скрыта от других{% endif %}</p>
+              </article>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="muted">Карты видны только участнику партии в своём браузере.</p>
+        {% endif %}
+      </section>
+
+      <section class="cards-section">
+        <div class="panel-title">
+          <h2>Раскрытые карты игроков</h2>
+        </div>
+        {% set has_public = false %}
+        {% for player in players %}
+          {% set cards = public_cards_by_seat.get(player.seat_no, []) %}
+          {% if cards %}
+            {% set has_public = true %}
+            <h3 class="seat-heading">#{{ player.seat_no }} {{ player.display_name }}</h3>
+            <div class="cards-grid compact">
+              {% for card in cards %}
+                {% set cat = category_view(card.category, card.title) %}
+                <article class="game-card {{ cat.css_class }}">
+                  <div class="card-band">{{ cat.icon }} {{ card.title }}</div>
+                  <h3>{{ card.body }}</h3>
+                  <p>Раунд {{ card.revealed_round or game.round_no }}</p>
+                </article>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+        {% if not public_cards_by_seat %}
+          <p class="muted">Пока никто не раскрыл карты.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <aside class="side-column">
+      <section class="panel">
+        <h2>Игроки</h2>
+        <ul class="player-list compact-list">
+          {% for player in players %}
+            <li class="{% if player.player_id == current_player_id %}is-current{% endif %}">
+              <span class="seat-dot">{{ player.seat_no }}</span>
+              <span class="player-name">{{ player.display_name }}</span>
+              <span class="status-pill {{ player.status.value }}">
+                {{ player_status_label(player.status) }}
+              </span>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+
+      <section class="panel history-panel">
+        <h2>История</h2>
+        {% if events %}
+          <ol class="event-list">
+            {% for event in events|reverse %}
+              <li>
+                <time>{{ event.created_at.strftime("%H:%M") }}</time>
+                <strong>{{ event_label(event.type) }}</strong>
+                {% set details = event_details(event.type, event.payload) %}
+                {% if details %}<span>{{ details }}</span>{% endif %}
+              </li>
+            {% endfor %}
+          </ol>
+        {% else %}
+          <p class="muted">Событий пока нет.</p>
+        {% endif %}
+      </section>
+    </aside>
+  </section>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} · Бункер Онлайн{% endblock %}
+
+{% block content %}
+  <section class="form-layout">
+    <div>
+      <p class="eyebrow">Web-лобби</p>
+      <h1>{{ title }}</h1>
+      <p class="muted">
+        Web-игроки существуют отдельно от Telegram-бота. Для входа достаточно имени в браузере.
+      </p>
+    </div>
+
+    <form class="form-panel" method="post">
+      <label>
+        Имя игрока
+        <input
+          name="display_name"
+          value="{{ display_name or '' }}"
+          maxlength="128"
+          autocomplete="name"
+          required
+          autofocus
+        >
+      </label>
+
+      {% if mode == "join" %}
+        <label>
+          Код лобби
+          <input
+            name="code"
+            value="{{ code or '' }}"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            required
+          >
+        </label>
+      {% endif %}
+
+      <button class="btn btn-primary" type="submit">
+        {% if mode == "join" %}Войти в лобби{% else %}Создать лобби{% endif %}
+      </button>
+    </form>
+  </section>
+{% endblock %}

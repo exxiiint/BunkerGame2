@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Бункер Онлайн{% endblock %}
+
+{% block content %}
+  <section class="home-grid">
+    <div class="home-copy">
+      <p class="eyebrow">Браузерный режим</p>
+      <h1>Бункер Онлайн</h1>
+      <p class="lead">
+        Постапокалиптическая карточная игра для компании: создайте отдельное web-лобби,
+        раскройте роли, спорьте за место в бункере и голосуйте за изгнание.
+      </p>
+      <div class="actions-row">
+        <a class="btn btn-primary" href="/web/lobby/create">Создать игру</a>
+        <a class="btn btn-ghost" href="/web/lobby/join">Присоединиться по коду</a>
+        <a class="btn btn-link" href="/web/rules">Правила</a>
+      </div>
+    </div>
+
+    <div class="card-showcase" aria-hidden="true">
+      <article class="game-card cat-profession showcase-card one">
+        <div class="card-band">🧰 Профессия</div>
+        <h2>Инженер</h2>
+        <p>Может чинить генератор, фильтры и всё, что искрит.</p>
+      </article>
+      <article class="game-card cat-health showcase-card two">
+        <div class="card-band">❤️ Здоровье</div>
+        <h2>Выносливость</h2>
+        <p>Держится спокойно даже после долгой смены.</p>
+      </article>
+      <article class="game-card cat-bunker showcase-card three">
+        <div class="card-band">⚙️ Бункер</div>
+        <h2>Мастерская</h2>
+        <p>Верстак, инструменты и запас деталей.</p>
+      </article>
+    </div>
+  </section>
+{% endblock %}
